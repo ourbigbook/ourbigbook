@@ -16601,6 +16601,31 @@ assert_cli('file: local provider honors its gitignore and does not convert Markd
   ],
 })
 
+assert_cli('file: used local media takes precedence over gitignored source copies', {
+  args: ['.'],
+  cwd: 'wiki',
+  filesystem: {
+    'wiki/ourbigbook.json': JSON.stringify({ 'media-providers': { local: { path: '../media', usedMediaOnly: true } } }),
+    'wiki/.gitignore': 'café.txt\nimages/\nclips\n',
+    'wiki/index.bigb': '= Home\n\n\\a[café.txt]\n\n\\a[images/notes.txt]\n\n\\a[clips/notes.txt]\n',
+    'wiki/café.txt': 'ignored copy',
+    'wiki/images/notes.txt': 'ignored copy',
+    'wiki/images/private.txt': 'ignored sibling',
+    'wiki/clips': 'ignored file at media directory path',
+    'media/café.txt': 'provider copy',
+    'media/images/notes.txt': 'provider notes',
+    'media/clips/notes.txt': 'provider clip notes',
+  },
+  pre_exec: [['git', ['init']]],
+  assert_contains: {
+    [`wiki/${TMP_DIRNAME}/html/-/raw/café.txt`]: ['provider copy'],
+    [`wiki/${TMP_DIRNAME}/html/-/file/images/notes.txt.html`]: ['provider notes'],
+    [`wiki/${TMP_DIRNAME}/html/-/dir/clips/index.html`]: ['notes.txt'],
+    [`wiki/${TMP_DIRNAME}/html/-/dir/images/index.html`]: ['notes.txt'],
+  },
+  assert_not_contains: { [`wiki/${TMP_DIRNAME}/html/-/dir/images/index.html`]: ['private.txt'] },
+})
+
 assert_cli('link: local media provider supports file-relative paths across scoped includes', {
   args: ['.', '--embed-includes'],
   filesystem: relativeLocalMediaFilesystem,

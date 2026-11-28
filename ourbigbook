@@ -605,7 +605,7 @@ async function convert_directory_stages(input_dir, ourbigbook_options, nonOurbig
         }
         // Shared directories were rendered in the ordinary source walk above.
         for (const relpath of Object.keys(localMedia.directories)) {
-          if (fs.existsSync(path.join(nonOurbigbookOptions.ourbigbook_json_dir, relpath))) continue
+          if (sourcePathExists(nonOurbigbookOptions.ourbigbook_json_dir, relpath, nonOurbigbookOptions)) continue
           const listingDir = path.join(nonOurbigbookOptions.outdir, DIR_PREFIX, relpath)
           if (fs.existsSync(listingDir) && !fs.statSync(listingDir).isDirectory()) {
             cli_error(`local media collides with generated output: ${relpath}`)
@@ -1429,6 +1429,11 @@ function git_is_in_repo(ourbigbook_json_dir) {
   return extra_returns.out.status === 1
 }
 
+function gitIgnoredPaths(dir) {
+  return runCmd('git', ['-C', dir, 'ls-files', '--ignored', '--others', '--exclude-standard', '--directory', '-z'],
+    { showCmd: false, throwOnError: true }).split('\0').filter(Boolean).map(p => p.replace(/\/$/, ''))
+}
+
 /**
  * @return Array[String] list of all non gitignored files and directories
  */
@@ -1997,10 +2002,7 @@ function collectLocalMedia(nonOptions) {
     if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
       cli_error(`local media directory does not exist: ${root}`)
     }
-    const ignored = git_is_in_repo(root)
-      ? new Set(runCmd('git', ['-C', root, 'ls-files', '--ignored', '--others', '--exclude-standard', '--directory', '-z'],
-          { showCmd: false, throwOnError: true }).split('\0').filter(Boolean).map(p => p.replace(/\/$/, '')))
-      : new Set()
+    const ignored = new Set(git_is_in_repo(root) ? gitIgnoredPaths(root) : [])
     directorySources[''] ||= root
     for (const file of walk_directory_recursively(root,
       new Set([...DEFAULT_IGNORE_BASENAMES_SET, '.gitignore', '.gitattributes', '.gitmodules']),
@@ -2011,7 +2013,8 @@ function collectLocalMedia(nonOptions) {
       const stat = fs.lstatSync(file)
       if (stat.isSymbolicLink()) cli_error(`local media symlinks are not supported: ${relpath}`)
       const source = path.join(nonOptions.ourbigbook_json_dir, relpath)
-      if (fs.existsSync(source) && !(stat.isDirectory() && fs.statSync(source).isDirectory())) {
+      if (sourcePathExists(nonOptions.ourbigbook_json_dir, relpath, nonOptions) &&
+          !(stat.isDirectory() && fs.statSync(source).isDirectory())) {
         cli_error(`${nonOptions.web ? 'media upload path collision' : 'local media collides with source'}: ${relpath}`)
       }
       if (seen.has(relpath)) {
@@ -2032,10 +2035,21 @@ function collectLocalMedia(nonOptions) {
   return { directories, directorySources, files }
 }
 
+// The source walk prunes ignored directories, so their descendants are absent too.
+function sourcePathExists(root, relpath, nonOptions) {
+  if (!fs.existsSync(path.join(root, relpath))) return false
+  while (relpath && relpath !== '.') {
+    if (ignore_path(DEFAULT_IGNORE_BASENAMES_SET, nonOptions.ignore_paths,
+      nonOptions.ignore_path_regexps, nonOptions.dont_ignore_path_regexps, relpath)) return false
+    relpath = path.dirname(relpath)
+  }
+  return true
+}
+
 function mergedDirectoryEntries(relpath, nonOptions) {
   const entries = new Map()
   const source = path.join(nonOptions.ourbigbook_json_dir, relpath)
-  if (fs.existsSync(source)) {
+  if (sourcePathExists(nonOptions.ourbigbook_json_dir, relpath, nonOptions)) {
     for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
       if (!ignore_path(DEFAULT_IGNORE_BASENAMES_SET, nonOptions.ignore_paths,
         nonOptions.ignore_path_regexps, nonOptions.dont_ignore_path_regexps,
@@ -2055,7 +2069,8 @@ function pathIsWithin(root, file) {
   return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative)
 }
 
-function resolvePublishedMediaPath(root, file, { localMediaProviders=[] }={}) {
+function resolvePublishedMediaPath(root, file, nonOptions) {
+  const localMediaProviders = nonOptions?.localMediaProviders || []
   for (const provider of localMediaProviders) {
     if (!provider.snapshot) continue
     const prefix = path.normalize(provider.path).replace(/\/$/, '')
@@ -2064,7 +2079,8 @@ function resolvePublishedMediaPath(root, file, { localMediaProviders=[] }={}) {
     }
   }
   const source = path.join(root, file)
-  if (!fs.existsSync(source) && pathIsWithin(root, source)) {
+  if (localMediaProviders.length && pathIsWithin(root, source) &&
+      !sourcePathExists(root, path.relative(root, source), nonOptions)) {
     for (const provider of localMediaProviders) {
       const media = path.join(provider.snapshot || path.resolve(root, provider.path), file)
       if (fs.existsSync(media)) return media
@@ -2948,9 +2964,7 @@ if (cli.helpMacros) {
     const inputRelpath  = path.relative(ourbigbook_json_dir, input_dir)
     nonOurbigbookOptions.ignore_paths = new Set([
       ...nonOurbigbookOptions.ignore_paths,
-      ...runCmd(
-        'git', ['-C', input_dir, 'ls-files', '--ignored', '--others', '--exclude-standard', '--directory'], cmdOptsInfo
-        ).split('\n').slice(0, -1).map(s => s.replace(/\/$/, '')).map(s => path.join(inputRelpath, s))
+      ...gitIgnoredPaths(input_dir).map(s => path.join(inputRelpath, s))
     ])
   }
   // A custom output directory inside the source tree must not become input on

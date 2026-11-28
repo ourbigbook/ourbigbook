@@ -3418,6 +3418,9 @@ if (cli.helpMacros) {
           {
             const uploadPaths = new Map(fullWebUpload
               ? [...nonOurbigbookOptions.nonBigbPathsConverted].map(p => [p, p]) : [])
+            if (localMediaProviders.some(provider => provider.usedMediaOnly)) {
+              await selectUsedLocalMedia(nonOurbigbookOptions)
+            }
             // Validate every provider before making any upload/unlist requests.
             for (const { path: file, relpath: destination } of collectLocalMedia(nonOurbigbookOptions)?.files || []) {
               if (uploadPaths.has(destination)) cli_error(`media upload path collision: ${destination}`)

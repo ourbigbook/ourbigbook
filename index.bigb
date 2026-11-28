@@ -8924,7 +8924,7 @@ Provider types and their type-specific properties:
     }
     ``
 
-    This avoids duplicating unused media, such as large videos, in the output. Images, videos, ordinary file links and explicit file headers count as references, including those in included files and Markdown input. Unused provider files are omitted from new `-/raw` copies, automatic `-/file` previews, `-/dir` listings and the published root. Linking to a directory does not include all its files. Other providers and files in the main source repository are unaffected. Web uploads are unchanged. Per-target overrides under <ourbigbook.json/target> are supported.
+    This avoids duplicating unused media, such as large videos, in the output. Images, videos, ordinary file links and explicit file headers count as references, including those in included files and Markdown input. Unused provider files are omitted from new `-/raw` copies, automatic `-/file` previews, `-/dir` listings and the published root. Linking to a directory does not include all its files. Other providers and files in the main source repository are unaffected. Web publishing also limits uploads from this provider to referenced files. Per-target overrides under <ourbigbook.json/target> are supported.
 
     As with ordinary local conversion, old generated files are not deleted. Use a clean output directory to remove copies left by earlier builds. Publishing rebuilds its output directory automatically.
 

@@ -2083,6 +2083,34 @@ assert_lib_ast('emphasis shorthand: asterisks do not terminate automatic URLs',
     assert_not_xpath_stdout: ['//x:i', '//x:b'],
   },
 )
+for (const [input, contents] of [
+  ['Check out: **https://OurBigBook.com**, the best way', [
+    t('Check out: '), a('b', [a('a', undefined, { href: [t('https://OurBigBook.com')] })]), t(', the best way'),
+  ]],
+  ['**See https://example.com/a*b**.', [
+    a('b', [t('See '), a('a', undefined, { href: [t('https://example.com/a*b')] })]), t('.'),
+  ]],
+  ['**https://example.com/a**b/**** and https://example.com/\\***', [
+    a('b', [
+      a('a', undefined, { href: [t('https://example.com/a**b/****')] }),
+      t(' and '), a('a', undefined, { href: [t('https://example.com/*')] }),
+    ]),
+  ]],
+  ['***https://example.com/***', [
+    a('b', [a('i', [a('a', undefined, { href: [t('https://example.com/')] })])]),
+  ]],
+  ['**done** https://example.com/**', [
+    a('b', [t('done')]), t(' '), a('a', undefined, { href: [t('https://example.com/**')] }),
+  ]],
+  ['**open\nhttps://example.com/**', [
+    t('**open'), a('br'), a('a', undefined, { href: [t('https://example.com/**')] }),
+  ]],
+  ['**\\i[https://example.com/**]**', [
+    a('b', [a('i', [a('a', undefined, { href: [t('https://example.com/**')] })])]),
+  ]],
+]) {
+  assert_lib_ast(`emphasis shorthand: automatic link in ${JSON.stringify(input)}`, input, [a('P', contents)])
+}
 assert_lib_ast('p: one paragraph implicit no split headers', 'ab\n',
   [a('P', [t('ab')])],
 )

@@ -1358,6 +1358,9 @@ http://a
 
 Shorthand links end when any <shorthand link termination character> is found.
 
+Inside <bold> shorthand, the closing asterisks can also end the URL. Punctuation after the closing asterisks stays outside the link:
+\OurBigBookExample[[Check out **https://OurBigBook.com**.]]
+
 As a consequence, to have an shorthand link followed immediately by a punctuation like a period you should use an empty argument as in:
 \OurBigBookExample[[Check out this website: http://example.com[].]]
 otherwise the punctuation will go in it. Another common use case is:

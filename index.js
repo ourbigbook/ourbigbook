@@ -1608,6 +1608,14 @@ class Token {
   }
 }
 
+function emphasisWhitespace(c) {
+  return c === undefined || /\s/u.test(c)
+}
+
+function emphasisPunctuation(c) {
+  return c !== undefined && /[\p{P}\p{S}]/u.test(c)
+}
+
 class Tokenizer {
   /**
    * @param {String} input_string
@@ -1629,6 +1637,9 @@ class Tokenizer {
     this.in_escape_shorthand_link = false;
     this.list_level = 0;
     this.tokens = [];
+    this.emphasisFrames = [[]]
+    this.emphasisOutput = []
+    this.emphasisIndex = 0
     this.show_tokenize = show_tokenize;
     this.log_debug(`${JSON.stringify(this.chars)}`);
   }
@@ -2077,11 +2088,17 @@ class Tokenizer {
             }
           }
           if (is_shorthand_link) {
+            const openers = this.hasEmphasis && this.resolveEmphasis()
             this.push_token(TokenType.MACRO_NAME, Macro.LINK_MACRO_NAME);
             this.push_token(TokenType.POSITIONAL_ARGUMENT_START);
             while (this.consume_plaintext_char()) {
               if (SHORTHAND_LINK_END_CHARS.has(this.cur_c)) {
                 break
+              }
+              if (openers?.length && this.cur_c === '*') {
+                if (this.linkEndsAtBold(openers)) break
+                // Keep the whole literal run in the URL.
+                while (this.peek() === '*') this.consume_plaintext_char()
               }
               if (this.cur_c === ESCAPE_CHAR) {
                 this.consume()
@@ -2184,10 +2201,10 @@ class Tokenizer {
           const after = this.cur_c
           this.push_token(TokenType.EMPHASIS, stars, location)
           const token = this.tokens[this.tokens.length - 1]
-          const whitespace = c => c === undefined || /\s/u.test(c)
-          const punctuation = c => c !== undefined && /[\p{P}\p{S}]/u.test(c)
-          token.canOpen = !whitespace(after) && (!punctuation(after) || whitespace(before) || punctuation(before))
-          token.canClose = !whitespace(before) && (!punctuation(before) || whitespace(after) || punctuation(after))
+          token.canOpen = !emphasisWhitespace(after) &&
+            (!emphasisPunctuation(after) || emphasisWhitespace(before) || emphasisPunctuation(before))
+          token.canClose = !emphasisWhitespace(before) &&
+            (!emphasisPunctuation(before) || emphasisWhitespace(after) || emphasisPunctuation(after))
           continue
         }
 
@@ -2212,16 +2229,40 @@ class Tokenizer {
 
     this.push_token(TokenType.PARAGRAPH);
     this.push_token(TokenType.INPUT_END);
-    return this.hasEmphasis ? this.resolveEmphasis() : this.tokens;
+    if (!this.hasEmphasis) return this.tokens
+    this.resolveEmphasis()
+    const ret = []
+    for (const entry of this.emphasisOutput) {
+      for (const token of entry.tokens || [entry]) {
+        const previous = ret[ret.length - 1]
+        if (token.type === TokenType.PLAINTEXT && previous?.type === TokenType.PLAINTEXT) previous.value += token.value
+        else ret.push(token)
+      }
+    }
+    return ret
+  }
+
+  linkEndsAtBold(openers) {
+    if (this.peek() !== '*') return false
+    const width = this.chars[this.i + 2] === '*' ? 3 : 2
+    const after = this.chars[this.i + width]
+    const last = openers.at(-1)
+    return last.location.line === this.source_location.line &&
+      (last.width === 2 || (width === 3 && openers.at(-2)?.width === 2)) &&
+      !emphasisWhitespace(this.chars[this.i - 1]) && after !== '*' &&
+      (emphasisWhitespace(after) || emphasisPunctuation(after))
   }
 
   // Resolve only unescaped stars from ordinary text. Literal arguments, code,
   // math and escaped characters never produce EMPHASIS tokens. Each explicit
   // argument has its own stack so delimiters cannot cross argument boundaries.
+  // Advance to the current token so a URL can consult its enclosing argument's
+  // open delimiters before consuming the href.
   resolveEmphasis() {
-    const frames = [[]]
-    const output = []
-    for (const token of this.tokens) {
+    const frames = this.emphasisFrames
+    const output = this.emphasisOutput
+    for (; this.emphasisIndex < this.tokens.length; this.emphasisIndex++) {
+      const token = this.tokens[this.emphasisIndex]
       if (token.type === TokenType.POSITIONAL_ARGUMENT_START || token.type === TokenType.NAMED_ARGUMENT_START) {
         frames.push([])
       } else if (token.type === TokenType.POSITIONAL_ARGUMENT_END || token.type === TokenType.NAMED_ARGUMENT_END) {
@@ -2260,15 +2301,7 @@ class Tokenizer {
         remaining -= width
       }
     }
-    const ret = []
-    for (const entry of output) {
-      for (const token of entry.tokens || [entry]) {
-        const previous = ret[ret.length - 1]
-        if (token.type === TokenType.PLAINTEXT && previous?.type === TokenType.PLAINTEXT) previous.value += token.value
-        else ret.push(token)
-      }
-    }
-    return ret
+    return frames.at(-1)
   }
 
   // Create a token with all consecutive chars that are accepted

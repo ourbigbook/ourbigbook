@@ -5150,6 +5150,12 @@ exports.encodeUrlPath = encodeUrlPath
  * Related: https://docs.ourbigbook.com/#link-percent-encoding
  */
 function htmlEscapeHrefAttr(str) {
+  // Check the resolved URL before escaping. Browsers ignore leading C0 controls
+  // and spaces, and ASCII tabs and newlines anywhere in the scheme.
+  const url = str.replace(/^[\x00-\x20]+|[\t\n\r]/g, '')
+  if (/^(?:javascript|vbscript):/i.test(url)) {
+    return '#'
+  }
   let ret = ''
   for (const c of str) {
     if (c === '%') {

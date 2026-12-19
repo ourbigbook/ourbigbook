@@ -3994,6 +3994,21 @@ assert_lib_ast('link: auto shorthand http https removal',
     ]
   }
 )
+assert_lib('link: xss_safe neutralizes script URL schemes in web mode', {
+  stdin: [
+    '\\a[javascript://%0a][script]',
+    '\\a[JaVaScRiPt:][mixed]{external}',
+    '\\a[vbscript://][legacy]',
+    '\\a[https://example.com/javascript:][safe]',
+  ].join(' '),
+  convert_opts: { webMode: true, xss_safe: true },
+  assert_xpath_stdout: [
+    "//x:a[@href='#' and text()='script']",
+    "//x:a[@href='#' and text()='mixed']",
+    "//x:a[@href='#' and text()='legacy']",
+    "//x:a[@href='https://example.com/javascript:' and text()='safe']",
+  ],
+})
 assert_lib_ast('link: xss: content and href',
   `\\a[ab&\\<>"'cd][ef&\\<>"'gh]{external}\n`,
   undefined,

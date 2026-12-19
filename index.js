@@ -13450,6 +13450,19 @@ function ourbigbookGetXHref({
       if (isAbsoluteXref(target_id, context)) {
         href = target_id[0] + href
       }
+      // A leading quote is trimmed from a standalone title, but after a
+      // scope separator it turns Books/"Some" title into books/-some-title.
+      // Keep the original reference if the rewritten one changes the ID.
+      if (
+        href.includes(Macro.HEADER_SCOPE_SEPARATOR) &&
+        magicTitleToId(href, context) !== target_id &&
+        magicTitleToId(pluralizeWrap(href, 1), context) !== target_id
+      ) {
+        if (!magic || p || c) {
+          return { override_href: ourbigbookConvertSimpleElem(ast, context) }
+        }
+        href = hrefOrig
+      }
     }
   }
   return { href, override_href: undefined }

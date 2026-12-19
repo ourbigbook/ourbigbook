@@ -12771,6 +12771,27 @@ for (const [name, input_path, source, expectedLink] of [
     assert.strictEqual(roundTripHtml, originalHtml)
   })
 }
+it('bigb output: scoped links to quoted titles resolve after a round trip', async () => {
+  const source = String.raw`= Home
+
+See <Books/Some title>, </Books/Some title>, <Books/Some titles> and \x[books/some-title][custom].
+
+== Books
+{scope}
+
+=== "Some" title
+`
+  const options = { input_path: 'index.bigb', body_only: true }
+  const converted = {}
+  const bigb = await ourbigbook.convert(source, {
+    ...options, output_format: ourbigbook.OUTPUT_FORMAT_OURBIGBOOK,
+  }, converted)
+  assert.deepStrictEqual(converted.errors, [])
+  const after = {}
+  const html = await ourbigbook.convert(bigb, options, after)
+  assert.deepStrictEqual(after.errors, [])
+  assert_xpath('//x:div[@class="p"]/x:a[@href="#books/some-title"]', html, { count: 4 })
+})
 it('bigb output: scoped plural link preserves a title ending in punctuation on round trip', async () => {
   const source = `= Home
 
@@ -17996,6 +18017,21 @@ assert_cli(
     },
     assert_bigb: {
       [`${TMP_DIRNAME}/web/nonlinear-optics.bigb`]: "= Nonlinear optics\n\n<Nicolaas Bloembergen's> work uses a <laser's> light.\n",
+    },
+  }
+)
+assert_cli(
+  '--web preserves scoped links to quoted titles when splitting articles',
+  {
+    args: ['--web', '--web-dry', '--web-user', 'asdf', '--web-password', 'qwer', '-j', '1', '.'],
+    filesystem: {
+      'index.bigb': '= Root\n\n\\Include[books]\n\\Include[updates]\n',
+      'books.bigb': '= Books\n{scope}\n\n== "Some" title\n',
+      'updates.bigb': '= Updates\n{scope}\n\n== New finds\n\nSee <Books/Some title>.\n',
+      'ourbigbook.json': '{}\n',
+    },
+    assert_bigb: {
+      [`${TMP_DIRNAME}/web/updates/new-finds.bigb`]: '= New finds\n\nSee <Books/Some title>.\n',
     },
   }
 )

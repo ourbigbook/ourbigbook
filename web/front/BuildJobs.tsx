@@ -6,6 +6,7 @@ import Pagination from 'front/Pagination'
 import { CancelIcon, ErrorIcon, ListIcon, OkIcon } from 'front'
 import { webApi } from 'front/api'
 import { buildJobViews, formatBuildJobError } from 'front/js'
+import routes from 'front/routes'
 import { formatNumberApprox } from 'ourbigbook'
 
 type BulkJob = { username?: string; id: number; batchIndex?: number | null; batchCount?: number | null; phase: string; status: string; completed: number | null; total: number | null; error: string | null; createdAt: string; runtimeMs: number | null }
